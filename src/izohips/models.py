@@ -41,7 +41,8 @@ def _cbr(i, o, d=1):
 
 class SimpleCNN(nn.Module):
     """Plain fully-convolutional CNN without pre-training or skip connections.
-    Three stride-2 stages widen the receptive field (~150 px), bilinear upsampling restores full resolution."""
+    Three stride-2 stages widen the receptive field (148 px measured by input gradients), bilinear upsampling restores
+    full resolution."""
 
     def __init__(self, in_ch=4, w=48, out_ch=1):
         super().__init__()
@@ -58,8 +59,9 @@ class SimpleCNN(nn.Module):
 
 
 def _fix_first_conv(model):
-    """Inputs arrive as (R, G, B, NIR). smp copies ImageNet weights cyclically for in_channels=4 (NIR gets the R
-    filter) and rescales all by 3/4. Restore the exact ImageNet RGB filters and give NIR the mean of them."""
+    """Inputs arrive as (R, G, B, NIR). smp copies ImageNet weights cyclically for in_channels=4 ([R, G, B, R], so
+    NIR would get the R filter) and rescales all by 3/4. Put the ImageNet R, G, B filters back on the R, G, B inputs and
+    give NIR the mean of them; the 3/4 factor is kept on all four so the summed response matches a 3-channel input."""
     conv = None
     for mod in model.encoder.modules():
         if isinstance(mod, nn.Conv2d):

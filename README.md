@@ -197,7 +197,8 @@ covered by a test.
 
 **First-layer fix.** For four input channels, `segmentation_models_pytorch` builds the first convolution by cycling the
 ImageNet filters as `[R, G, B, R]·3/4`. Our storage order is (B, G, R, NIR), so the blue band would have been filtered as
-"red". Inputs are therefore reordered to (R, G, B, NIR). The original RGB filters are restored, and the NIR filter is
+"red". Inputs are therefore reordered to (R, G, B, NIR). The ImageNet R, G, B filters are put back on the R, G, B inputs (all four kept at the 3/4 scale, so the summed response
+matches a 3-channel input), and the NIR filter is
 initialised as the mean of the RGB filters. This is covered by a unit test.
 
 ### 4. Loss (`losses.py`)
