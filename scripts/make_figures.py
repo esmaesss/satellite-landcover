@@ -1,6 +1,6 @@
 """Builds every report figure and reports/RESULTS.md from runs/*. Missing runs are skipped.
 
-  PYTHONPATH=src python scripts/make_figures.py [--best unet_r34_unc] [--demo]
+  PYTHONPATH=src python scripts/make_figures.py [--best unet_r34]
 """
 import argparse
 import json
@@ -140,7 +140,7 @@ def fig_ablation():
              "ab_bs32": "batch 32", "ab_lam0": "eğim kaybı yok (λ=0)", "ab_lam3": "λ=3", "ab_rgb": "NIR yok (RGB)",
              "ab_scratch": "ImageNet ön eğitimi yok", "ab_reg": "güçlü düzenlileştirme (wd 1e-2, dropout 0.2)",
              "ab_rot": "döndürme/çevirme artırma", "ab_scaleinv": "ölçekten bağımsız kayıp",
-             "ab_primary": "ikinci tarih sahneleri yok"}
+             "ab_primary": "ikinci tarih sahneleri yok", "ab_msgrad": "çok ölçekli eğim kaybı (K=4, MiDaS)"}
     rows = []
     for r, lab in names.items():
         for split in ("val", "test"):
@@ -172,13 +172,20 @@ def fig_ablation():
     plt.close(fig)
 
 
-def fig_examples(best):
+def fig_examples(best, unc_run="unet_r34_unc"):
     ev = C.RUNS / best / "eval_test"
     if not (ev / "pred.npy").exists():
         return
     stats = json.loads((C.PROC / "stats.json").read_text())
     pred = np.load(ev / "pred.npy", mmap_mode="r")
-    scale = np.load(ev / "scale.npy", mmap_mode="r") if (ev / "scale.npy").exists() else None
+    scale, k_unc = None, 1.0                      # uncertainty column from the uncertainty model, val-recalibrated
+    for r in (best, unc_run):
+        sp = C.RUNS / r / "eval_test" / "scale.npy"
+        if sp.exists():
+            scale = np.load(sp, mmap_mode="r")
+            kf = C.RUNS / r / "uncertainty_factor.json"
+            k_unc = json.loads(kf.read_text())["k"] if kf.exists() else 1.0
+            break
     pp = pd.read_csv(ev / "per_patch.csv")
     d = C.PATCHES / "test"
     G, H, M = (np.load(d / f, mmap_mode="r") for f in ("girdi.npy", "hedef.npy", "maske.npy"))
@@ -218,10 +225,10 @@ def fig_examples(best):
             axes[i, 0].set_title("Sentinel-2 RGB", fontsize=8)
             axes[i, 3].set_title("|hata| [m]", fontsize=8)
         if scale is not None:
-            im = axes[i, 4].imshow(np.where(m, scale[j].astype(np.float32), np.nan), cmap="Blues")
+            im = axes[i, 4].imshow(np.where(m, scale[j].astype(np.float32) * k_unc, np.nan), cmap="Purples")
             plt.colorbar(im, ax=axes[i, 4], fraction=0.046)
             if i == 0:
-                axes[i, 4].set_title("tahmini belirsizlik b [m]", fontsize=8)
+                axes[i, 4].set_title(f"belirsizlik b [m]\n({unc_run}, kalibre)", fontsize=8)
     for ax in axes.ravel():
         ax.set_xticks([]); ax.set_yticks([]); ax.grid(False)
     fig.suptitle(f"Test örnekleri ({best}); 2,56 km × 2,56 km parçalar, izohips aralığı ≥ 2 × MAE", fontsize=10)
@@ -240,10 +247,21 @@ def fig_calibration(run):
     fig, ax = plt.subplots(figsize=(4.6, 4.2))
     lim = max(max(b), max(e)) * 1.1
     ax.plot([0, lim], [0, lim], color=NEUTRAL, lw=1.2, ls="--")
-    ax.text(lim * 0.62, lim * 0.55, "ideal (E|e| = b)", color=MUTED, fontsize=8, rotation=38)
-    ax.plot(b, e, "-o", color=SERIES[0], lw=2, ms=6, mec="white", mew=1.5)
+    ax.plot(b, e, "-o", color=SERIES[1], lw=2, ms=6, mec="white", mew=1.5,
+            label=f"ham b: %90 kapsama {100 * u['coverage_90']:.1f}%")
+    title = f"Belirsizlik kalibrasyonu (test, {run})"
+    if "uncertainty_recalibrated" in m:
+        uc = m["uncertainty_recalibrated"]
+        b2 = [x["b_mean"] for x in uc["bins"]]
+        e2 = [x["abs_err_mean"] for x in uc["bins"]]
+        lim = max(lim, max(b2) * 1.1)
+        ax.plot(b2, e2, "-o", color=SERIES[0], lw=2, ms=6, mec="white", mew=1.5,
+                label=f"doğrulamada kalibre (×{uc['k_from_val']:.2f}): %90 kapsama {100 * uc['coverage_90']:.1f}%")
+        ax.plot([0, lim], [0, lim], color=NEUTRAL, lw=1.2, ls="--")
+    ax.text(lim * 0.72, lim * 0.62, "ideal: E|hata| = b", color=MUTED, fontsize=8, rotation=40, ha="center")
+    ax.legend(frameon=False, fontsize=7.5, loc="upper left")
     ax.set(xlim=(0, lim), ylim=(0, lim), xlabel="tahmin edilen belirsizlik b [m]", ylabel="gerçek ortalama |hata| [m]",
-           title=f"Belirsizlik kalibrasyonu (test)\n%90 aralık kapsaması: {100 * u['coverage_90']:.1f}% · r = {u['corr_b_abs_err']:.2f}")
+           title=title + f"\nr(b, |hata|) = {u['corr_b_abs_err']:.2f}")
     fig.tight_layout()
     fig.savefig(FIG / "fig5_kalibrasyon.png", dpi=150)
     plt.close(fig)
@@ -305,7 +323,8 @@ def results_md(best):
                 z = run == "zero"
                 lines.append(f"| {label} | {t} | {v['n']} | {v['relief']:.1f} | {v['mae']:.2f} | {f3(v['spearman'], zero=z)} | "
                              f"{f3(v['dir_acc'], zero=z)} | {v['slope_mae']:.2f} |")
-    lines += ["", "## Ablasyon ve hiperparametre deneyleri (16 epoch)", "",
+    ab_ep = sorted({int(exp.loc[r, "epochs"]) for r in exp.index if str(r).startswith("ab_")}) if len(exp) else []
+    lines += ["", "## Ablasyon ve hiperparametre deneyleri (" + "/".join(map(str, ab_ep)) + " epoch, tek tohum)", "",
               "| Deney | En iyi epoch | Doğr. MAE [m] | Test MAE [m] | Test Spearman | Test yön doğr. | Test eğim [°] |",
               "|---|---|---|---|---|---|---|"]
     for run in exp.index if len(exp) else []:
@@ -316,18 +335,31 @@ def results_md(best):
             continue
         lines.append(f"| {run} | {int(exp.loc[run, 'best_epoch'])} | {mv['overall']['mae']:.2f} | {mt['overall']['mae']:.2f} | "
                      f"{mt['overall']['spearman']:.3f} | {mt['overall']['dir_acc']:.3f} | {mt['overall']['slope_mae']:.2f} |")
-    m = metrics(best, "test")
+    lines += ["", "## Genlik kalibrasyonu (katsayı yalnız doğrulamada bulunur, teste aynen uygulanır)", "",
+              "| Model | Katsayı | Test MAE ham → kalibre [m] | Test eğim hatası ham → kalibre [°] |", "|---|---|---|---|"]
+    for run, label in MAIN:
+        m = metrics(run, "test")
+        if m and "amplitude_calibrated" in m:
+            c = m["amplitude_calibrated"]
+            lines.append(f"| {label} | ×{c['scale_from_val']:.3f} | {m['overall']['mae']:.2f} → {c['overall']['mae']:.2f} | "
+                         f"{m['overall']['slope_mae']:.2f} → {c['overall']['slope_mae']:.2f} |")
+    m = metrics("unet_r34_unc", "test")
     if m and "uncertainty" in m:
         u = m["uncertainty"]
-        lines += ["", f"## Belirsizlik ({best})", "",
-                  f"* %90 güven aralığı kapsaması: {100 * u['coverage_90']:.1f} % (ideal 90 %)",
+        lines += ["", "## Belirsizlik (unet_r34_unc, test)", "",
+                  f"* Ham: %90 aralık kapsaması {100 * u['coverage_90']:.1f} % (ideal 90 %), %50 kapsama "
+                  f"{100 * u.get('coverage_50', float('nan')):.1f} % (ideal 50 %)",
                   f"* Tahmin edilen b ile gerçek |hata| korelasyonu: {u['corr_b_abs_err']:.3f}"]
+        if "uncertainty_recalibrated" in m:
+            uc = m["uncertainty_recalibrated"]
+            lines.append(f"* Doğrulamada bulunan katsayı ×{uc['k_from_val']:.3f} ile: %90 kapsama {100 * uc['coverage_90']:.1f} %, "
+                         f"%50 kapsama {100 * uc['coverage_50']:.1f} %")
     (C.REPORTS / "RESULTS.md").write_text("\n".join(lines) + "\n")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--best", default="unet_r34_unc")
+    ap.add_argument("--best", default="unet_r34")
     a = ap.parse_args()
     FIG.mkdir(parents=True, exist_ok=True)
     best = a.best if metrics(a.best, "test") else "unet_r34"

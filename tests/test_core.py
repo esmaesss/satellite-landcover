@@ -198,3 +198,15 @@ def test_uncertainty_factor_restores_nominal_coverage():
     k = uncertainty_factor(pred, b_pred, t, M)
     assert abs(k - 2.0) < 0.1, k
     assert abs(calibration(pred, b_pred * k, t, M)["coverage_90"] - 0.9) < 0.01
+
+
+def test_experiment_table_stays_rectangular_when_settings_are_added(tmp_path):
+    import csv
+    from izohips.train import append_experiment
+    t = tmp_path / "experiments.csv"
+    append_experiment(t, {"name": "a", "lr": 1e-3, "mae": 30.0})
+    append_experiment(t, {"name": "b", "lr": 3e-4, "grad_scales": 4, "mae": 25.0})   # new column, different order
+    rows = list(csv.DictReader(open(t)))
+    assert [r["name"] for r in rows] == ["a", "b"]
+    assert rows[0]["grad_scales"] == "" and rows[1]["grad_scales"] == "4" and rows[1]["mae"] == "25.0"
+    assert len({len(r) for r in csv.reader(open(t))}) == 1

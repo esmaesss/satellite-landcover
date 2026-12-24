@@ -89,6 +89,29 @@ def validate(model, loader, crit, sh, dev, bands):
     return {k: tot[k] / tot["n"] for k in ("loss", "mae", "rmse")}
 
 
+def append_experiment(table, summary):
+    """Append one row; if new settings appeared since the table was created, rewrite it with the union of columns
+    (older rows get empty cells) so the CSV always stays rectangular."""
+    rows, cols = [], []
+    if table.exists():
+        with open(table, newline="") as f:
+            r = csv.reader(f)
+            header = next(r, [])
+            for line in r:
+                rows.append(dict(zip(header, line)))      # rows written with a newer column set are realigned below
+        cols = header
+    for k in summary:
+        if k not in cols:
+            cols = cols + [k]
+    rows.append(summary)
+    tmp = table.with_suffix(".tmp")
+    with open(tmp, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols, restval="")
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(tmp, table)
+
+
 def main(argv=None):
     a = get_args(argv)
     seed_all(a.seed)
@@ -183,13 +206,7 @@ def main(argv=None):
                "best_val_rmse_m": bestrec["val_rmse_m"], "epochs_run": len(hist),
                "final_train_loss": hist[-1]["train_loss"]}
     (run / "summary.json").write_text(json.dumps(summary, indent=2))
-    table = C.RUNS / "experiments.csv"
-    new = not table.exists()
-    with open(table, "a", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(summary))
-        if new:
-            w.writeheader()
-        w.writerow(summary)
+    append_experiment(C.RUNS / "experiments.csv", summary)
     print("summary", json.dumps(summary))
 
 
