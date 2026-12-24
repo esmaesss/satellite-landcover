@@ -186,6 +186,12 @@ def test_sliding_window_stitching_recovers_global_surface():
     assert err.max() < 1e-3, err.max()
     assert info["residual_offset_rms_m"] < 1e-4
     assert np.isnan(rel[~valid]).all() and unc is None
+    # inputs outside inmask must be ignored exactly as in training (zeroed), output still written there
+    inm = valid.copy(); inm[400:450, 100:200] = False
+    img2 = img.copy(); img2[:, 400:450, 100:200] = 60000                                # garbage (e.g. lake glint)
+    rel2, _, _ = predict_area(EchoRed(), {}, img2, valid, stats, dev="cpu", bs=8, inmask=inm)
+    assert np.isfinite(rel2[valid]).all()
+    assert np.abs(rel2 - truth)[inm].max() < 0.05                                       # garbage never leaks in
 
 
 def test_uncertainty_factor_restores_nominal_coverage():

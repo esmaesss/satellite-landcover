@@ -29,8 +29,12 @@ def hann2d(n):
 
 
 @torch.no_grad()
-def predict_area(model, a, img, valid, stats, win=256, stride=128, dev="cuda", bs=16):
-    """img: (4,H,W) uint16 DN, valid: (H,W) bool. Returns relative height [m] (H,W), uncertainty b [m] or None."""
+def predict_area(model, a, img, valid, stats, win=256, stride=128, dev="cuda", bs=16, inmask=None):
+    """img: (4,H,W) uint16 DN; valid: (H,W) bool, where an output is written; inmask: (H,W) bool, pixels whose input
+    is used (default = valid). As in training, inputs outside inmask (cloud, shadow, water) are set to 0 and window
+    means / overlap offsets are computed on inmask only; the network still predicts a continuous surface there.
+    Returns relative height [m] (H,W), uncertainty b [m] or None, info."""
+    inmask = valid if inmask is None else (inmask & valid)
     H, W = valid.shape
     assert H >= win and W >= win
     mean = np.array(stats["mean"], np.float32)[:, None, None]
@@ -44,7 +48,7 @@ def predict_area(model, a, img, valid, stats, win=256, stride=128, dev="cuda", b
         xs, ms = [], []
         for r, c in pos[k:k + bs]:
             x = (reflectance(np.asarray(img[:, r:r + win, c:c + win])) - mean) / std
-            m = valid[r:r + win, c:c + win]
+            m = inmask[r:r + win, c:c + win]
             x[:, ~m] = 0
             xs.append(x[list(C.MODEL_ORDER)])
             ms.append(m)
@@ -69,7 +73,7 @@ def predict_area(model, a, img, valid, stats, win=256, stride=128, dev="cuda", b
             c0, c1 = max(ci, cj), min(ci, cj) + win
             if r1 - r0 < 32 or c1 - c0 < 32:
                 continue
-            ov = valid[r0:r1, c0:c1]
+            ov = inmask[r0:r1, c0:c1]
             if ov.mean() < 0.3:
                 continue
             a_ = preds[i][r0 - ri:r1 - ri, c0 - ci:c1 - ci][ov].mean()
@@ -92,7 +96,7 @@ def predict_area(model, a, img, valid, stats, win=256, stride=128, dev="cuda", b
         if scales:
             sacc[r:r + win, c:c + win] += w * scales[k]
     rel = (acc / np.maximum(wsum, 1e-9)).astype(np.float32)
-    rel -= rel[valid].mean()
+    rel -= rel[inmask].mean() if inmask.any() else rel[valid].mean()
     rel[~valid] = np.nan
     unc = None
     if scales:
@@ -128,13 +132,14 @@ def main(argv=None):
     sl = np.s_[a.row:a.row + a.size, a.col:a.col + a.size]
     img = np.load(d / "img.npy", mmap_mode="r")[(slice(None),) + sl]
     fl = np.asarray(np.load(d / "flags.npy", mmap_mode="r")[sl])
-    valid = (fl & C.F_S2) > 0           # predict everywhere the image exists (water / clouds kept for continuity)
-    rel, unc, info = predict_area(model, args, img, valid, stats)
+    valid = (fl & C.F_S2) > 0           # output everywhere the image exists (continuous surface for contouring)
+    clear = valid & ((fl & (C.F_BAD | C.F_WATER)) == 0)   # inputs used, exactly as in training (no DEM needed)
+    rel, unc, info = predict_area(model, args, img, valid, stats, inmask=clear)
     meta = json.loads((d / "meta.json").read_text())
     t = Affine(*meta["transform"]) * Affine.translation(a.col, a.row)
     if a.anchor_dem:
         dem = np.asarray(np.load(C.PROC / "tiles" / s.tile / "dem.npy", mmap_mode="r")[sl])
-        rel = rel + np.nanmean(dem[valid])
+        rel = rel + np.nanmean(dem[clear])
         info["anchored_to_glo30_mean"] = True
     write_geotiff(a.out, rel, t, desc="height [m]" if a.anchor_dem else "relative height [m]")
     if unc is not None:
