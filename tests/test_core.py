@@ -210,3 +210,17 @@ def test_experiment_table_stays_rectangular_when_settings_are_added(tmp_path):
     assert [r["name"] for r in rows] == ["a", "b"]
     assert rows[0]["grad_scales"] == "" and rows[1]["grad_scales"] == "4" and rows[1]["mae"] == "25.0"
     assert len({len(r) for r in csv.reader(open(t))}) == 1
+
+
+def test_slope_error_ignores_blocks_next_to_masked_pixels():
+    """masked pixels must not leak into the slope of neighbouring valid blocks: for two planes the true slope
+    error is the same constant everywhere, also next to a masked lake that cuts through 3x3 blocks"""
+    yy, xx = np.mgrid[0:96, 0:96].astype(np.float64)
+    m = np.ones((96, 96), bool)
+    m[40:50, 41:52] = False                                   # lake, not aligned with the 3x3 blocks
+    t, p = 2.0 * xx, 1.0 * xx                                 # 11.31 deg vs 5.71 deg at 10 m pixels
+    t, p = t - t[m].mean(), p - p[m].mean()
+    want = np.degrees(np.arctan(0.2)) - np.degrees(np.arctan(0.1))
+    r = patch_metrics(p, t, m)
+    assert abs(r["slope_mae"] - want) < 1e-9, (r["slope_mae"], want)
+    assert r["aspect_mae"] < 1e-9

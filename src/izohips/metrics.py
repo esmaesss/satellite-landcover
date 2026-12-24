@@ -5,6 +5,7 @@ Level 2 (metric height):   MAE, RMSE after removing each patch's mean
 Metrics are reported at 10 m and at 30 m (3x3 mean), the true resolution of the GLO-30 label.
 """
 import numpy as np
+from scipy.ndimage import binary_erosion
 from scipy.stats import spearmanr
 
 
@@ -62,8 +63,9 @@ def patch_metrics(p, t, m, pix=10.0, rng=None):
     out["rmse30"] = np.sqrt((e3 ** 2).mean()) if e3.size else np.nan
     sp, ap = slope_aspect(p3, pix * 3)
     st, at = slope_aspect(t3, pix * 3)
-    inner = m3.copy()
-    inner[0, :] = inner[-1, :] = inner[:, 0] = inner[:, -1] = False   # np.gradient is one-sided at borders
+    # np.gradient uses the 4 neighbours (central differences): a block counts only if it and its 4 neighbours are
+    # valid, otherwise masked neighbours (filled with 0) would corrupt its slope; borders are one-sided -> excluded
+    inner = binary_erosion(m3, structure=np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool), border_value=False)
     out["slope_mae"] = np.abs(sp - st)[inner].mean() if inner.any() else np.nan
     steep = inner & (st > 2.0)    # aspect is undefined on flat ground
     d = np.abs(ap - at) % 360

@@ -182,7 +182,10 @@ test set, so all splitting is done in **world coordinates**:
   - σ_h = 80.15 m (standard deviation of relative height);
   - σ_g = 1.72 m (standard deviation of neighbour differences).
 
-An automatic test asserts that no training pixel lies within 2,560 m of any validation or test pixel.
+An automatic test asserts that no training pixel lies within 2,560 m of any validation or test pixel. Training crops
+are jittered by up to 15 px around their verified 256 px windows. They can therefore reach up to 150 m into the
+buffer, but they never reach validation or test pixels, so the effective separation is at least 2.41 km. This is also
+covered by a test.
 
 ### 3. Models (`models.py`)
 | Model | Description | Parameters |

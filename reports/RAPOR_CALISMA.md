@@ -83,6 +83,8 @@ yarıda kalmaya dayanıklı indirme).
 * **Doğrulama:** 20,48 km'lik dünya ızgarasından, relief üçlülerine göre katmanlı seçilmiş 11 hücre. **690 parça.**
 * **Eğitim:** kalan alan, doğrulama hücreleri etrafında 2,56 km tampon. Eğitim kesitleri ≥ %90 kullanılabilir ve tamamen
   eğitim etiketli konumlardan, her adımda rastgele seçilir (**1.026.373 olası konum**, 16 piksellik kafes + titreşim).
+  Not: titreşim (0–15 piksel) kesiti doğrulanmış pencerenin en fazla 150 m dışına, tampon bölgeye taşıyabilir. Doğrulama
+  ve test piksellerine hiçbir zaman değmez (test edildi); etkin ayrım mesafesi en az 2,41 km'dir.
 * Normalizasyon istatistikleri **yalnız eğitim piksellerinden**: bant ortalama/std, σ_h = 80,15 m, σ_g = 1,72 m.
 * **Bellek hatası ve düzeltmesi:** ilk sürüm ~9 bin parçanın tüm piksellerini float64 toplayıp 13 GB'ı aştı ve süreç öldü;
   rastgele alt örneklemeye (600 kesit × 4.096 piksel/sahne) çevrildi.
