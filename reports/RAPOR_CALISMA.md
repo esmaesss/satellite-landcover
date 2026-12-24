@@ -27,7 +27,7 @@ Araştırma bulguları ayrı bir dosyadadır: `reports/ARASTIRMA_RAPORU.md`. Ver
   Dağlık arazide Spearman **0,93**; orman dışı parçalarda MAE **22,7 m**.
 * **30,7 km × 30,7 km demo haritası:** gölgeli kabartma gerçeğine çok benziyor, yerel ayrıntı korelasyonu **r = 0,939**.
   2,56 km'den büyük bölgesel eğilim tek görüntüden öğrenilemiyor. Bu eğilim kaba bir DEM'den alınıp ayrıntı modelden
-  gelince MAE **23,5 m**; yalnız kaba DEM ile 68,7 m.
+  gelince MAE **23,4 m**; yalnız kaba DEM ile 68,7 m.
 * **Belirsizlik modeli:** her piksel için hata ölçeği b üretiyor. Ham hali fazla kendinden emin (%90 aralık %75 kapsıyor).
   Doğrulamada bulunan tek katsayıyla (×1,83) testte **%94,5** kapsama elde edildi.
 * **Veri:** Ham arşivde 5 ciddi sorun bulundu ve düzeltildi (bozuk bant, eksik test karosu, eksik DEM, eksik maske,
@@ -220,7 +220,7 @@ Test bölgesinde 30,7 km × 30,7 km (3.072 × 3.072 piksel) alan, 529 pencere, e
 * Alanın tamamına göre MAE 242 m. Bu büyük hata **bölgesel eğilimden** geliyor (alan içindeki relief std'si 556 m). Model
   yalnız 2,56 km pencere içindeki göreli yüksekliği bilir; 30 km ölçeğindeki eğilim tek görüntüden çıkarılamaz.
 * **Pratik çözüm:** 2,56 km çözünürlüklü kaba bir DEM (veya birkaç yükseklik noktası) eğilimi verir, model ayrıntıyı.
-  Böylece MAE **23,5 m**; yalnız kaba DEM ile 68,7 m. Model ayrıntı hatasını %66 azaltıyor.
+  Böylece MAE **23,4 m**; yalnız kaba DEM ile 68,7 m. Model ayrıntı hatasını %66 azaltıyor.
 * 7,7 km'lik yakın planda 50 m aralıklı gerçek ve tahmin izohipsleri büyük ölçüde üst üste.
 
 ### 3.5 Model karşılaştırması

@@ -290,7 +290,7 @@ fitted on validation (×1.825) gives **94.5 %** coverage on test, and the predic
 
 **Large-area demo (30.7 km × 30.7 km, test area).** Local detail (< 2.56 km) correlates at **r = 0.94** with GLO-30.
 Relief at larger scales is not observable from a single image. If the 2.56 km trend comes from a coarse DEM and the
-detail from the model, the MAE is **23.5 m**, compared with 68.7 m for the coarse DEM alone.
+detail from the model, the MAE is **23.4 m**, compared with 68.7 m for the coarse DEM alone.
 
 ![Contour demo](reports/figures/fig7_izohips_demo.png)
 
