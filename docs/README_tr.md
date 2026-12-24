@@ -13,7 +13,7 @@ export PYTHONPATH=src
 .venv/bin/python scripts/qa_alignment.py   # görüntü–DEM hizalama kontrolü
 .venv/bin/python -m izohips.splits         # sızıntısız bölme + normalizasyon
 .venv/bin/python -m izohips.patches        # sabit doğrulama / test parçaları (ekip sözleşmesi biçimi)
-.venv/bin/python -m pytest -q tests        # 19 doğruluk testi
+.venv/bin/python -m pytest -q tests        # 20 doğruluk testi
 ./scripts/run_queue.sh                     # tüm deneyler (eğitim + değerlendirme)
 .venv/bin/python scripts/make_figures.py   # şekiller + reports/RESULTS.md
 ```

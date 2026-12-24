@@ -220,8 +220,9 @@ L = mean |p − t| / σ_h  +  λ · mean |∇p − ∇t| / σ_g          (masked
   per epoch, gradient clipping at 5.
 - **Speed:** bf16 autocast plus channels-last memory format, measured at +13 % throughput.
 - **Model selection:** the best model is chosen by validation MAE, with early stopping.
-- **Augmentation:** photometric only (gain and offset). Rotations and flips are *off* by default because they change the
-  apparent sun direction, which is a key cue for slope. Their effect is measured in an ablation.
+- **Augmentation:** photometric only (gain and offset). Rotations and flips are *off* because they change the apparent
+  sun direction, which is a key cue for slope. The ablation confirms this: test MAE rises from 42.95 m to 49.28 m with
+  them.
 - **Checkpoints:** written atomically. Every run is appended to `runs/experiments.csv` with all settings.
 
 ### 6. Evaluation (`evaluate.py`)
@@ -293,7 +294,17 @@ detail from the model, the MAE is **23.5 m**, compared with 68.7 m for the coars
 
 ![Contour demo](reports/figures/fig7_izohips_demo.png)
 
-Ablations (8 epochs each, compared at an equal budget) are listed in `reports/RESULTS.md`.
+**Ablations.** Each ablation changes one thing against a reference U-Net run with the same 8-epoch budget (test MAE
+42.95 m). Full table in `reports/RESULTS.md`.
+
+| Change | Test MAE [m] | Test slope err. [°] | Verdict |
+|---|---|---|---|
+| No ImageNet pre-training | 69.28 | 7.87 | largest single effect |
+| Rotation / flip augmentation | 49.28 | 7.15 | harmful: changes the apparent sun direction |
+| No gradient loss (λ = 0) | 44.83 | 6.89 | gradient term clearly improves terrain shape |
+| RGB only (no NIR) | 44.32 | 6.16 | NIR helps modestly |
+| Scale-invariant loss | 44.91 | 5.80 | no gain |
+| Multi-scale gradient matching (MiDaS, K = 4) | 41.67 | 5.94 | mixed (worse on validation), within single-seed noise |
 
 ## Using a trained model
 
@@ -318,11 +329,12 @@ Trained weights (`best.pt`, about 100 MB) are not tracked in git; ask the model 
 PYTHONPATH=src .venv/bin/python -m pytest -q tests
 ```
 
-The 19 tests (16 test functions; the model-shape test runs once for each of the 4 models) cover:
+The 20 tests (17 test functions; the model-shape test runs once for each of the 4 models) cover:
 - **Losses:** zero loss up to an offset, gradient-loss value, masked pixels ignored, finite Laplace loss, multi-scale
   gradient consistency.
 - **Models:** output shapes of all models, and that the first layer matches the ImageNet RGB filters.
-- **Metrics:** perfect and inverted predictions; flat pairs skipped in direction accuracy.
+- **Metrics:** perfect and inverted predictions; flat pairs skipped in direction accuracy; slope error not
+  corrupted by masked neighbours.
 - **Data:** no train pixel within 2.56 km of validation or test; training crops never touch validation or test; fixed
   patches are centred.
 - **Calibration:** the L1 amplitude fit recovers a known scale; the uncertainty recalibration fixes a known

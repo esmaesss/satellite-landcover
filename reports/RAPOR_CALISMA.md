@@ -3,8 +3,8 @@
 *Hazırlayan: Claude, Esma Çalış adına. Bu rapor yapılan her işi, denenen her şeyi, sonuçları ve dürüst zayıf noktaları anlatır.
 Araştırma bulguları ayrı bir dosyadadır: `reports/ARASTIRMA_RAPORU.md`. Veri kalitesi ayrıntıları: `reports/DATA_QA.md`.*
 
-> **Durum (24 Aralık 2026 akşamı):** Ana model, belirsizlik modeli, kalibrasyon ve izohips demosu tamamlandı.
-> CNN/MLP temel modelleri ve ablasyonlar çalışıyor; sonuçları bölüm 3.3–3.4'e eklenecek. Tüm sayılar
+> **Durum (24 Aralık 2026, 22:30):** Tüm deneyler tamamlandı: 2 ana model, 2 temel model, 7 ablasyon, kalibrasyon ve
+> izohips demosu. 20 testin tamamı geçiyor. Tüm sayılar
 > `runs/*/eval_*/metrics.json` dosyalarından alınmıştır ve `scripts/make_figures.py` ile yeniden üretilebilir.
 
 ---
@@ -32,7 +32,7 @@ Araştırma bulguları ayrı bir dosyadadır: `reports/ARASTIRMA_RAPORU.md`. Ver
   Doğrulamada bulunan tek katsayıyla (×1,83) testte **%94,5** kapsama elde edildi.
 * **Veri:** Ham arşivde 5 ciddi sorun bulundu ve düzeltildi (bozuk bant, eksik test karosu, eksik DEM, eksik maske,
   şerit kenarı sahneler).
-* **Doğruluk güvencesi:** Mekânsal sızıntısız bölme ve 19 otomatik test (sızıntı, kayıp, metrik, birleştirme, kalibrasyon).
+* **Doğruluk güvencesi:** Mekânsal sızıntısız bölme ve 20 otomatik test (sızıntı, kayıp, metrik, birleştirme, kalibrasyon).
 
 ---
 
@@ -149,7 +149,7 @@ Veri artırma: fotometrik (kazanç U(0,9; 1,1), ofset N(0; 0,1)). Döndürme/çe
 hatası buldum ve düzelttim.
 
 ### Adım 12: Testler (`tests/test_core.py`)
-`PYTHONPATH=src .venv/bin/python -m pytest -q tests` komutuyla çalışan **19 test** (16 test fonksiyonu; model boyutu testi 4 model için ayrı ayrı çalışır):
+`PYTHONPATH=src .venv/bin/python -m pytest -q tests` komutuyla çalışan **20 test** (17 test fonksiyonu; model boyutu testi 4 model için ayrı ayrı çalışır):
 
 | Test | Neyi garanti eder |
 |---|---|
@@ -162,6 +162,7 @@ hatası buldum ve düzelttim.
 | `test_first_conv_matches_imagenet_rgb` | U-Net ilk katmanı ImageNet RGB filtreleriyle aynı (kanal sırası hatası yok) |
 | `test_metrics_perfect_and_inverted` | Mükemmel tahminde hata 0 / korelasyon 1; ters tahminde yön doğruluğu 0 |
 | `test_direction_accuracy_skips_flat_pairs` | Yön doğruluğu düz çiftleri sayımdan çıkarıyor |
+| `test_slope_error_ignores_blocks_next_to_masked_pixels` | Göl/bulut kenarında eğim hatası maskeli komşudan bozulmuyor (eski kodun hatasını yakalar) |
 | `test_no_train_pixel_near_val_or_test_in_world_coordinates` | Dünya koordinatlarında hiçbir eğitim pikseli doğrulama/test pikselinin 2.560 m yakınında değil |
 | `test_training_crops_never_touch_val_or_test` | Rastgele eğitim kesitleri hiçbir zaman doğrulama/test piksellerine değmiyor |
 | `test_fixed_patches_targets_centred` | Sabit parçaların hedef ortalaması 0 |
@@ -245,8 +246,34 @@ Test bölgesinde 30,7 km × 30,7 km (3.072 × 3.072 piksel) alan, 529 pencere, e
   hatası 10 epoch boyunca hiç değişmedi (42,3 → 42,2 m). CNN'inki 41,2 → 32,1 m oldu ve hâlâ yavaş iniyordu; daha uzun
   eğitimle CNN biraz daha iyileşebilir, ama U-Net ile arasındaki 2 kat fark kapanmaz.
 
-### 3.6 Ablasyonlar
-<!-- ABLASYON -->
+### 3.6 Ablasyonlar: her tasarım kararı ölçüldü
+Her ablasyon referansla (`ab_ref`: U-Net ResNet34, aynı ayarlar) **aynı bütçede** (8 epoch × 500 adım) eğitildi ve yalnız bir
+şey değiştirildi. Şekil: `reports/figures/fig3_ablasyon.png`. Tablo: `reports/RESULTS.md`.
+
+| Deney | Değişen | Doğr. MAE | Test MAE | Test Spearman | Test yön | Test eğim | Yorum |
+|---|---|---|---|---|---|---|---|
+| `ab_ref` | — | 19,13 m | 42,95 m | 0,783 | 0,797 | 5,73° | referans |
+| `ab_scratch` | ImageNet ön eğitimi yok | 36,07 m | **69,28 m** | 0,512 | 0,707 | 7,87° | **en büyük etki**: ön eğitim şart |
+| `ab_rot` | döndürme/çevirme artırması | 24,22 m | 49,28 m | 0,739 | 0,744 | 7,15° | zararlı: güneş yönü ipucunu bozuyor |
+| `ab_lam0` | eğim kaybı yok (λ = 0) | 21,54 m | 44,83 m | 0,761 | 0,749 | 6,89° | eğim kaybı şekli belirgin iyileştiriyor |
+| `ab_rgb` | NIR bandı yok | 20,14 m | 44,32 m | 0,768 | 0,780 | 6,16° | NIR orta düzeyde katkı sağlıyor |
+| `ab_scaleinv` | ölçekten bağımsız kayıp | 21,07 m | 44,91 m | 0,767 | 0,790 | 5,80° | fayda yok |
+| `ab_msgrad` | çok ölçekli eğim (K = 4, MiDaS) | 20,45 m | 41,67 m | 0,797 | 0,797 | 5,94° | karışık: testte MAE −1,3 m, doğrulamada +1,3 m |
+
+**Sonuçlar:**
+1. **ImageNet ön eğitimi en kritik bileşen** (test MAE +%61, doğrulama +%89 kötüleşiyor). CNN ile U-Net arasındaki
+   farkın büyük kısmını da bu açıklıyor.
+2. **Döndürme/çevirme artırması zararlı** (test MAE +6,3 m, yön doğruluğu 0,80 → 0,74). Sentinel-2 her zaman aynı saatte
+   geçtiği için güneş hep güney-güneydoğudan gelir. Görüntüyü döndürmek gölgeleri fiziksel olarak imkânsız yönlere çevirir.
+   Projenin baştan aldığı "döndürme yok" kararı doğrulandı. Leyva ve ark. (2026) çevirme kullanmıştı.
+3. **Normalize eğim kaybı izohips kalitesini artırıyor:** eğim hatası %20, bakı hatası %18 kötüleşiyor, yön doğruluğu
+   0,80'den 0,75'e düşüyor. Leyva ve ark. (2026) gradyan kaybından fayda görmemişti; muhtemel fark, bizim iki terimi
+   σ_h ve σ_g ile aynı ölçeğe getirmemiz (inceleme belgesi madde 4).
+4. **NIR bandı** doğrulamada ve testte aynı yönde küçük bir katkı sağlıyor (−1,0 / −1,4 m).
+5. **MiDaS çok ölçekli eğim** ve **ölçekten bağımsız kayıp** açık bir kazanç göstermedi; referans kayıp korundu.
+6. **Uyarı:** her deney tek tohumla eğitildi. Yaklaşık ±1,5 m'nin altındaki farklar (NIR, MiDaS, ölçekten bağımsız kayıp)
+   gürültü olabilir; büyük farklar (ön eğitim, döndürme, eğim kaybının eğime etkisi) hem doğrulamada hem testte aynı
+   yönde ve güvenilir.
 
 ## 4. Gece yaşanan sorunlar (dürüstçe)
 
@@ -275,14 +302,17 @@ Test bölgesinde 30,7 km × 30,7 km (3.072 × 3.072 piksel) alan, 529 pencere, e
 4. **Etiket bir yüzey modeli (DSM):** Ormanda etiket ağaç tepesidir. Test karosunun %85'i ormanlık; ağaç örtüsünde MAE
    33,8 m, tarımda 11,7 m.
 5. **30 m etiketi 10 m'de öğreniliyor:** 30 m altındaki ayrıntı aslında enterpolasyondur.
-6. **Tek tohum:** GPU tek ve 6 GB olduğundan her deney bir kez eğitildi. Ablasyonlardaki küçük farklar (< 1 m) gürültü
+6. **Tek tohum:** GPU tek ve 6 GB olduğundan her deney bir kez eğitildi. Ablasyonlardaki küçük farklar (yaklaşık ±1,5 m altı) gürültü
    olabilir; en az 3 tohumla tekrar edilmeli.
-7. **Kısaltılmış bütçeler:** Gece uyku sorunu nedeniyle belirsizlik modeli 25, temel modeller 10, ablasyonlar 8 epoch
+7. **GPU kararsızlığı:** WSL altında aralıklı "CUDA unknown error" hataları ve birkaç dakikalık sanal makine duraklamaları
+   yaşandı. Hiçbir sonuç kaybolmadı (atomik kontrol noktası ve otomatik yeniden deneme), ama `ab_scratch` iki kez yeniden
+   başlatıldı.
+8. **Kısaltılmış bütçeler:** Gece uyku sorunu nedeniyle belirsizlik modeli 25, temel modeller 10, ablasyonlar 8 epoch
    eğitildi. Ana model ise 36 epoch'ta erken durdu. Ablasyonlar birbirleriyle eşit bütçede karşılaştırılıyor, ana modelle değil.
-8. **Tek mevsim ve tek bölge:** Eylül 2025, İç Anadolu. Başka mevsim, iklim veya güneş açısında başarı test edilmedi.
-9. **Belirsizlik modeli ana modelden %17 daha kötü MAE veriyor.** Daha uzun eğitim veya iki ayrı modelden (doğruluk için
+9. **Tek mevsim ve tek bölge:** Eylül 2025, İç Anadolu. Başka mevsim, iklim veya güneş açısında başarı test edilmedi.
+10. **Belirsizlik modeli ana modelden %17 daha kötü MAE veriyor.** Daha uzun eğitim veya iki ayrı modelden (doğruluk için
    L1, belirsizlik için NLL) yararlanma denenebilir.
-10. **Geliştirme önerileri** (araştırma raporundan): GAM/CBAM dikkat modülleri (Leyva 2026'da ~3–5 m kazanç), birden çok
+11. **Geliştirme önerileri** (araştırma raporundan): GAM/CBAM dikkat modülleri (Leyva 2026'da ~3–5 m kazanç), birden çok
     tarihli görüntü (farklı güneş açıları gölgeden daha fazla bilgi verir), Sentinel-1 radar ile füzyon, test zamanı
     artırma, model topluluğu (ensemble), daha büyük pencere (512 px) ile bağlam artırma.
 

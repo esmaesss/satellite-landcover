@@ -39,9 +39,11 @@ verir. Bizim deneylerimizde de tam olarak bu görüldü (bkz. sonuç raporu): s�
    std'si) ve sıralama metrikleri kıyaslanmalıdır.
 3. **Gradyan kaybı onlarda yardım etmemiş** (U-Net S2: 73,1 → 75,6 m). Onların gradyan kaybı tek ölçekli ve ağırlığı 20.
    Bizim inceleme belgesindeki madde 4'te açıkladığımız ölçek sorunu, gradyan teriminin ya baskın ya etkisiz olmasına yol açar.
-   Biz terimleri normalize ettik ve **çok ölçekli** sürümünü de deniyoruz (bkz. bölüm 3.2).
+   Biz terimleri normalize ettik: eğim kaybını kaldırmak eğim hatasını 5,73°'den 6,89°'ye çıkardı (`ab_lam0`). Çok ölçekli
+   sürümü de denedik (`ab_msgrad`); açık bir ek kazanç görülmedi (bkz. bölüm 4).
 4. **Veri artırma:** Leyva ve ark. yatay/dikey çevirme kullanmış, Panagiotou ve ark. kullanmamış. Fiziksel olarak çevirme
-   güneş yönünü değiştirir; bunu kendi ablasyonumuzla (`ab_rot`) ölçüyoruz.
+   güneş yönünü değiştirir. Kendi ablasyonumuzda (`ab_rot`) döndürme/çevirme test MAE'sini 43,0 m'den 49,3 m'ye
+   kötüleştirdi.
 5. **Dikkat mekanizması (GAM, scSE):** Leyva ve ark.'nda en büyük kazanç GAM'den gelmiş (~3–5 m). Bizim U-Net'te kodlayıcıya
    karşılık decoder'da **scSE** (eşzamanlı kanal + uzamsal sıkıştır-uyar) dikkat blokları açık (`decoder_attention_type="scse"`).
 6. **Yaygın sorun aşırı öğrenme ve veri azlığı** (Panagiotou: "the paucity of data is to blame"). Bizim çözümümüz: sabit
@@ -59,10 +61,11 @@ Ranftl ve ark. (TPAMI 2022) farklı veri setlerini karıştırırken derinliğin
 **Projede:**
 * Bizim hedef zaten kaymadan bağımsız (parça ortalaması çıkarılmış, `masked_center`).
 * **Ölçekten bağımsız kayıp** seçeneği (`--scale_invariant`): kalıntıyı parçanın kendi relief'ine böler; düz parçalar dağlık
-  parçalar kadar ağırlık alır. Ablasyon: `ab_scaleinv`.
+  parçalar kadar ağırlık alır. Ablasyon `ab_scaleinv`: fayda yok (test MAE 42,95 → 44,91 m).
 * **Çok ölçekli gradyan eşleştirme** (`losses.multiscale_grad`, `--grad_scales 4`): kalıntının gradyanı 10, 20, 40, 80 m'de
   hesaplanır; ölçek k'da komşu farkı σ_g·2^k ile normalize edilir. Gerekçe: GLO-30'un gerçek bilgisi 30 m'dedir, 10 m'deki komşu
-  farkları büyük ölçüde enterpolasyondur; kaba ölçekler etiketin gerçekten bilgi taşıdığı yerdir. Ablasyon: `ab_msgrad`.
+  farkları büyük ölçüde enterpolasyondur; kaba ölçekler etiketin gerçekten bilgi taşıdığı yerdir. Ablasyon `ab_msgrad`: testte MAE −1,3 m, doğrulamada +1,3 m;
+  tutarlı bir kazanç yok.
   Birim testi: K=1 eski tek ölçekli kayıpla birebir aynı.
 
 ### 3.2 Aleatorik belirsizlik: öğrenilen zayıflatma (Kendall & Gal, NeurIPS 2017) [6]
@@ -104,7 +107,18 @@ hatalarımız onlarca metre olduğundan hata kaynağı etiket gürültüsü değ
   doğrulandı (`encoders/_utils.py: patch_first_conv`); kanal sırası ve NIR filtresi düzeltildi.
 * **channels_last + bf16 otomatik karışık hassasiyet:** eğitim %13 hızlandı (ölçüldü: 5,08 → 5,75 it/s). Değerlendirme fp32.
 
-## 4. Okuma listesi (kaynaklar)
+## 4. Kendi deneylerimiz literatürle nasıl karşılaştı?
+
+| Literatürdeki iddia / uygulama | Bizim deneyimiz (aynı bütçe, test karosu) | Yorum |
+|---|---|---|
+| Leyva 2026: gradyan kaybı yardım etmedi (MAE 73,1 → 75,6 m) | Eğim kaybını kaldırınca eğim hatası 5,73° → 6,89°, MAE 43,0 → 44,8 m | Normalize edilmiş eğim kaybı işe yarıyor; fark muhtemelen terimlerin ölçeklenmesi |
+| Leyva 2026: rastgele yatay/dikey çevirme artırması | Döndürme/çevirme ile MAE 43,0 → 49,3 m | Güneş yönü sabit olduğundan geometrik artırma zararlı. Panagiotou 2020 de döndürmeyi kullanmamıştı |
+| MiDaS (Ranftl 2022): çok ölçekli gradyan eşleştirme (K = 4) | Test MAE −1,3 m, doğrulama MAE +1,3 m | Açık kazanç yok; MiDaS'ın asıl derdi farklı veri setlerinin ölçek belirsizliğiydi, bizde etiket tek ve tutarlı |
+| Kendall & Gal 2017: aleatorik belirsizlik | b ile hata korelasyonu 0,50; ham aralıklar fazla güvenli, doğrulamada tek katsayıyla düzeldi (%94,5) | Belirsizlik kullanışlı ama kalibrasyon şart |
+| Panagiotou 2020: multispektral bantlar ortalamada iyileştirmedi | NIR'ı kaldırınca MAE +1,4 m (doğrulamada +1,0 m) | Küçük ama tutarlı katkı |
+| Genel: ImageNet ön eğitimi uydu görüntüsünde de faydalı | Ön eğitimsiz MAE 43,0 → 69,3 m | En büyük tek etki |
+
+## 5. Okuma listesi (kaynaklar)
 
 1. Leyva S., Ortega M., de Moura J. (2026). *Deep Learning Approaches to DEM Generation: Attention Mechanisms and
    Gradient-Based Loss Functions.* PFG. doi:10.1007/s41064-026-00393-y —

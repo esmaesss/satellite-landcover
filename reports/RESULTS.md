@@ -32,10 +32,17 @@ Yön doğruluğu: gerçek yükseklik farkı ≥ 1 m olan, 30 m ve 100 m aralıkl
 | U-Net ResNet34 + belirsizlik | tepelik | 256 | 40.2 | 19.77 | 0.768 | 0.768 | 4.02 |
 | U-Net ResNet34 + belirsizlik | dağlık | 1073 | 132.2 | 44.16 | 0.899 | 0.837 | 6.50 |
 
-## Ablasyon ve hiperparametre deneyleri ( epoch, tek tohum)
+## Ablasyon ve hiperparametre deneyleri (8 epoch, tek tohum)
 
 | Deney | En iyi epoch | Doğr. MAE [m] | Test MAE [m] | Test Spearman | Test yön doğr. | Test eğim [°] |
 |---|---|---|---|---|---|---|
+| ab_ref | 6 | 19.13 | 42.95 | 0.783 | 0.797 | 5.73 |
+| ab_lam0 | 7 | 21.54 | 44.83 | 0.761 | 0.749 | 6.89 |
+| ab_rot | 7 | 24.22 | 49.28 | 0.739 | 0.744 | 7.15 |
+| ab_rgb | 6 | 20.14 | 44.32 | 0.768 | 0.780 | 6.16 |
+| ab_scratch | 5 | 36.07 | 69.28 | 0.512 | 0.707 | 7.87 |
+| ab_msgrad | 7 | 20.45 | 41.67 | 0.797 | 0.797 | 5.94 |
+| ab_scaleinv | 6 | 21.07 | 44.91 | 0.767 | 0.790 | 5.80 |
 
 ## Genlik kalibrasyonu (katsayı yalnız doğrulamada bulunur, teste aynen uygulanır)
 

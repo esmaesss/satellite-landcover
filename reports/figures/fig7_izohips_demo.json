@@ -1,10 +1,10 @@
 {
   "area_km": 30.72,
-  "mae_m": 242.36511559025877,
+  "mae_m": 242.96932017319793,
   "relief_std_m": 556.0999158569116,
-  "pearson": 0.8645471514519224,
+  "pearson": 0.8634560569651624,
   "interval_m": 50.0,
-  "mae_anchored_coarse_dem_m": 23.462081006445768,
+  "mae_anchored_coarse_dem_m": 23.440880636333038,
   "mae_trend_only_m": 68.65115020954437,
-  "pearson_local_detail": 0.9386264660909245
+  "pearson_local_detail": 0.9387601707892163
 }
