@@ -3,13 +3,36 @@
 *Hazırlayan: Claude, Esma Çalış adına. Bu rapor yapılan her işi, denenen her şeyi, sonuçları ve dürüst zayıf noktaları anlatır.
 Araştırma bulguları ayrı bir dosyadadır: `reports/ARASTIRMA_RAPORU.md`. Veri kalitesi ayrıntıları: `reports/DATA_QA.md`.*
 
-<!-- DURUM -->
+> **Durum (24 Aralık 2026 akşamı):** Ana model, belirsizlik modeli, kalibrasyon ve izohips demosu tamamlandı.
+> CNN/MLP temel modelleri ve ablasyonlar çalışıyor; sonuçları bölüm 3.3–3.4'e eklenecek. Tüm sayılar
+> `runs/*/eval_*/metrics.json` dosyalarından alınmıştır ve `scripts/make_figures.py` ile yeniden üretilebilir.
 
 ---
 
 ## 0. Kısa özet
 
-<!-- OZET -->
+* **Görev:** Tek Sentinel-2 görüntüsünden (4 bant, 10 m) göreli yükseklik haritası ve izohips üretmek.
+* **En iyi model:** U-Net + ResNet34 (ImageNet), 24,6 M parametre. **Eğitimde hiç görülmeyen Beyşehir test karosunda**
+  (1.453 parça, 2,56 km × 2,56 km):
+
+  | Metrik | Sıfır tahmin (taban) | **U-Net** | İyileşme |
+  |---|---|---|---|
+  | MAE | 87,4 m | **31,5 m** | −%64 |
+  | RMSE | 105,6 m | **39,4 m** | −%63 |
+  | Eğim hatası | 15,8° | **4,8°** | −%70 |
+  | Bakı hatası | 93,8° | **31,9°** | −%66 |
+  | Spearman (şekil) | — | **0,86** | |
+  | Yön doğruluğu (şans 0,5) | 0,5 | **0,84** | |
+
+  Dağlık arazide Spearman **0,93**; orman dışı parçalarda MAE **22,7 m**.
+* **30,7 km × 30,7 km demo haritası:** gölgeli kabartma gerçeğine çok benziyor, yerel ayrıntı korelasyonu **r = 0,939**.
+  2,56 km'den büyük bölgesel eğilim tek görüntüden öğrenilemiyor. Bu eğilim kaba bir DEM'den alınıp ayrıntı modelden
+  gelince MAE **23,5 m**; yalnız kaba DEM ile 68,7 m.
+* **Belirsizlik modeli:** her piksel için hata ölçeği b üretiyor. Ham hali fazla kendinden emin (%90 aralık %75 kapsıyor).
+  Doğrulamada bulunan tek katsayıyla (×1,83) testte **%94,5** kapsama elde edildi.
+* **Veri:** Ham arşivde 5 ciddi sorun bulundu ve düzeltildi (bozuk bant, eksik test karosu, eksik DEM, eksik maske,
+  şerit kenarı sahneler).
+* **Doğruluk güvencesi:** Mekânsal sızıntısız bölme ve 19 otomatik test (sızıntı, kayıp, metrik, birleştirme, kalibrasyon).
 
 ---
 
@@ -76,8 +99,8 @@ parçalarının **%85'i ormanlık** (≥ %10 ağaç). Bu nedenle sonuçlar arazi
 | Model | Açıklama | Parametre |
 |---|---|---|
 | `zero` | her yerde 0 tahmini (göreli hedefte "düz arazi" tabanı) | 0 |
-| `mlp` | 15×15 pencereli piksel MLP'si (kayan pencere, evrişim olarak verimli uygulanmış) | |
-| `cnn` | 3 havuzlamalı basit CNN, ×8 yukarı örnekleme | |
+| `mlp` | 15×15 pencereli piksel MLP'si (kayan pencere, evrişim olarak verimli uygulanmış) | 0,30 M |
+| `cnn` | 3 havuzlamalı basit CNN, ×8 yukarı örnekleme | 1,39 M |
 | `unet` | segmentation_models_pytorch U-Net, ResNet34 ImageNet kodlayıcı, scSE dikkat | 24,4 M |
 
 **Bulunan ve düzeltilen kütüphane tuzağı:** smp, 4 kanal istendiğinde ImageNet ilk katman ağırlıklarını
@@ -123,11 +146,81 @@ Veri artırma: fotometrik (kazanç U(0,9; 1,1), ofset N(0; 0,1)). Döndürme/çe
 hatası buldum ve düzelttim.
 
 ### Adım 12: Testler (`tests/test_core.py`)
-<!-- TESTLER -->
+`PYTHONPATH=src .venv/bin/python -m pytest -q tests` komutuyla çalışan **19 test** (16 test fonksiyonu; model boyutu testi 4 model için ayrı ayrı çalışır):
+
+| Test | Neyi garanti eder |
+|---|---|
+| `test_loss_zero_for_perfect_prediction_up_to_offset` | Tahmin hedefe sabit bir sayı eklenmiş hali ise kayıp 0 (göreli hedef doğru uygulanıyor) |
+| `test_gradient_loss_value` | Eğim kaybı elle hesaplanan değere eşit |
+| `test_mask_excludes_pixels` | Maskeli (bulut/su) pikseller kaybı hiç etkilemiyor |
+| `test_laplace_loss_finite_and_uncertainty_used` | Belirsizlik kaybı aşırı değerlerde sonlu |
+| `test_multiscale_grad_*` | Çok ölçekli eğim kaybı K=1'de eskisiyle birebir aynı, büyük ölçekli hatayı yakalıyor |
+| `test_models_shape` (×4) | Dört modelin çıktı boyutu doğru |
+| `test_first_conv_matches_imagenet_rgb` | U-Net ilk katmanı ImageNet RGB filtreleriyle aynı (kanal sırası hatası yok) |
+| `test_metrics_perfect_and_inverted` | Mükemmel tahminde hata 0 / korelasyon 1; ters tahminde yön doğruluğu 0 |
+| `test_direction_accuracy_skips_flat_pairs` | Yön doğruluğu düz çiftleri sayımdan çıkarıyor |
+| `test_no_train_pixel_near_val_or_test_in_world_coordinates` | Dünya koordinatlarında hiçbir eğitim pikseli doğrulama/test pikselinin 2.560 m yakınında değil |
+| `test_training_crops_never_touch_val_or_test` | Rastgele eğitim kesitleri hiçbir zaman doğrulama/test piksellerine değmiyor |
+| `test_fixed_patches_targets_centred` | Sabit parçaların hedef ortalaması 0 |
+| `test_l1_scale_recovers_amplitude` | Genlik kalibrasyonu bilinen katsayıyı aykırı değerlere rağmen buluyor |
+| `test_uncertainty_factor_restores_nominal_coverage` | Belirsizlik kalibrasyonu bilinen fazla güveni düzeltiyor, kapsama %90 |
+| `test_sliding_window_stitching_*` | Büyük alan birleştirmesi dikişsiz, 1 mm'den küçük hata |
+| `test_experiment_table_stays_rectangular_*` | Deney tablosu yeni ayar eklense de bozulmuyor |
 
 ## 3. Deneyler ve sonuçlar
 
-<!-- SONUCLAR -->
+### 3.1 Sağlık kontrolleri
+* **Sıfır taban:** doğrulama MAE 42,35 m, test MAE 87,38 m (test karosu çok daha engebeli).
+* **20 parçaya aşırı öğrenme:** veri kaybı 0,36 → 0,04, eğim kaybı 2,2 → 0,22. Model ve kayıp öğrenebiliyor.
+* **Hizalama:** ≤ 1 piksel, düzeltme gerekmedi.
+
+### 3.2 Ana model: U-Net ResNet34 (`runs/unet_r34`)
+40 epoch planlandı. Erken durdurma 36. epoch'ta tetiklendi; en iyi model 26. epoch, doğrulama MAE **15,75 m**.
+Öğrenme eğrisi: `reports/figures/fig1_ogrenme_egrileri.png`.
+
+**Test (36SUG, 1.453 parça), arazi tipine göre:**
+
+| Arazi | n | Relief std | MAE | Spearman | Yön doğr. | Eğim hatası |
+|---|---|---|---|---|---|---|
+| düz | 124 | 10,7 m | 8,64 m (sıfır: 8,51) | 0,42 | 0,66 | 1,81° (sıfır: 2,70°) |
+| tepelik | 256 | 40,2 m | 17,78 m (sıfır: 31,77) | 0,80 | 0,80 | 3,55° (sıfır: 8,70°) |
+| dağlık | 1.073 | 132,2 m | 37,39 m (sıfır: 109,76) | 0,93 | 0,87 | 5,39° (sıfır: 18,96°) |
+| **orman hariç** | 220 | 67,1 m | 22,68 m (sıfır: 55,23) | 0,74 | 0,79 | 3,37° |
+| **tümü** | 1.453 | | **31,48 m** (sıfır: 87,38) | **0,86** | **0,84** | **4,76°** (sıfır: 15,76°) |
+
+**Arazi örtüsüne göre MAE (WorldCover, test):** sulak alan 7,1 m · tarım 11,7 m · yapılaşma 13,4 m · çayır 32,0 m ·
+ağaç 33,8 m · çalılık 37,4 m · çıplak/seyrek 46,8 m. Tarım alanları düz olduğundan kolay; çıplak alanlar burada genelde
+yüksek dağ sırtları.
+
+**Genlik kalibrasyonu:** doğrulamadan bulunan katsayı ×1,032 (çok küçük; model genliği zaten iyi öğrenmiş).
+Test MAE 31,48 → 31,20 m, eğim 4,76° → 4,69°.
+
+**Doğrulama ve test farkı:** Doğrulama MAE'si 15,75 m, test MAE'si 31,48 m. Bu fark aşırı öğrenme değil, arazi farkıdır:
+testte parça relief medyanı 97 m, doğrulamada 29 m. Aynı arazi tipinde karşılaştırınca fark küçük (dağlık: doğrulama
+26,5 m, test 37,4 m; tepelik: 14,9 m ve 17,8 m). Kalan fark testin %85 ormanlık olmasından geliyor.
+
+### 3.3 Belirsizlik modeli (`runs/unet_r34_unc`)
+Aynı mimari, ikinci çıkış kanalı log b, Laplace NLL kaybı, 25 epoch (zaman kısıtı nedeniyle ana modelden kısa).
+* **Doğruluk:** test MAE 36,82 m, Spearman 0,83, eğim 5,67°; ana modelden biraz kötü. Bunun iki nedeni var: daha az epoch
+  ve NLL kaybının zor piksellere daha az ağırlık vermesi (Kendall & Gal 2017'deki "öğrenilen zayıflatma"nın bilinen bedeli).
+* **Belirsizlik kalitesi:** b ile gerçek hata arasındaki korelasyon 0,50. Model nerede yanılacağını biliyor.
+* **Kalibrasyon:** ham %90 aralık testte yalnız %75,4 kapsıyor (fazla güven). Doğrulamada tek katsayı bulundu
+  (k = 1,825, yani b'nin 0,9-kantili ölçütü). Teste aynen uygulanınca **%90 kapsama %94,5, %50 kapsama %49,0**; dilim
+  bazında tahmin edilen ve gerçek hata %10 içinde (`reports/figures/fig5_kalibrasyon.png`). Bu, sınıflandırmadaki
+  "temperature scaling" yönteminin regresyon karşılığıdır.
+
+### 3.4 Büyük alan izohips demosu (`reports/figures/fig7_izohips_demo.png`)
+Test bölgesinde 30,7 km × 30,7 km (3.072 × 3.072 piksel) alan, 529 pencere, en küçük kareler ofset eşitlemesi.
+* Tahmin ile GLO-30'un gölgeli kabartmaları görsel olarak çok benzer: sırtlar, vadiler ve drenaj ağı yerinde.
+* **Yerel ayrıntı (2,56 km altı) korelasyonu: r = 0,939.**
+* Alanın tamamına göre MAE 242 m. Bu büyük hata **bölgesel eğilimden** geliyor (alan içindeki relief std'si 556 m). Model
+  yalnız 2,56 km pencere içindeki göreli yüksekliği bilir; 30 km ölçeğindeki eğilim tek görüntüden çıkarılamaz.
+* **Pratik çözüm:** 2,56 km çözünürlüklü kaba bir DEM (veya birkaç yükseklik noktası) eğilimi verir, model ayrıntıyı.
+  Böylece MAE **23,5 m**; yalnız kaba DEM ile 68,7 m. Model ayrıntı hatasını %66 azaltıyor.
+* 7,7 km'lik yakın planda 50 m aralıklı gerçek ve tahmin izohipsleri büyük ölçüde üst üste.
+
+### 3.5 Temel modeller ve ablasyonlar
+<!-- ABLASYON -->
 
 ## 4. Gece yaşanan sorunlar (dürüstçe)
 
@@ -146,7 +239,26 @@ hatası buldum ve düzelttim.
 
 ## 5. Dürüst zayıf noktalar ve geliştirilmesi gerekenler
 
-<!-- ZAYIF -->
+1. **Problemin doğası:** Tek görüntüden yükseklik kötü konumlanmış bir problemdir. Model şekli çok iyi öğreniyor
+   (dağlıkta Spearman 0,93), ama metre hatası dağlıkta hâlâ ~37 m.
+2. **Düz arazi:** MAE sıfır tahminle aynı düzeyde (8,6 m ve 8,5 m), Spearman 0,42. Yön doğruluğu 0,66 ve eğim hatası
+   sıfırdan iyi, ama düzlükte görüntüde neredeyse hiç yükseklik bilgisi yok. Düz alanlarda izohips kalitesi düşüktür ve
+   belirsizlik haritası bunu göstermelidir.
+3. **Bölgesel eğilim:** 2,56 km'den büyük ölçekte göreli yükseklik bilinmiyor; büyük alan haritaları için kaba bir DEM ya da
+   yükseklik noktaları gerekir (bölüm 3.4).
+4. **Etiket bir yüzey modeli (DSM):** Ormanda etiket ağaç tepesidir. Test karosunun %85'i ormanlık; ağaç örtüsünde MAE
+   33,8 m, tarımda 11,7 m.
+5. **30 m etiketi 10 m'de öğreniliyor:** 30 m altındaki ayrıntı aslında enterpolasyondur.
+6. **Tek tohum:** GPU tek ve 6 GB olduğundan her deney bir kez eğitildi. Ablasyonlardaki küçük farklar (< 1 m) gürültü
+   olabilir; en az 3 tohumla tekrar edilmeli.
+7. **Kısaltılmış bütçeler:** Gece uyku sorunu nedeniyle belirsizlik modeli 25, temel modeller 10, ablasyonlar 8 epoch
+   eğitildi. Ana model ise 36 epoch'ta erken durdu. Ablasyonlar birbirleriyle eşit bütçede karşılaştırılıyor, ana modelle değil.
+8. **Tek mevsim ve tek bölge:** Eylül 2025, İç Anadolu. Başka mevsim, iklim veya güneş açısında başarı test edilmedi.
+9. **Belirsizlik modeli ana modelden %17 daha kötü MAE veriyor.** Daha uzun eğitim veya iki ayrı modelden (doğruluk için
+   L1, belirsizlik için NLL) yararlanma denenebilir.
+10. **Geliştirme önerileri** (araştırma raporundan): GAM/CBAM dikkat modülleri (Leyva 2026'da ~3–5 m kazanç), birden çok
+    tarihli görüntü (farklı güneş açıları gölgeden daha fazla bilgi verir), Sentinel-1 radar ile füzyon, test zamanı
+    artırma, model topluluğu (ensemble), daha büyük pencere (512 px) ile bağlam artırma.
 
 ## 6. Kullanılan araçlar
 

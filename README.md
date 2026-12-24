@@ -284,15 +284,17 @@ Trained weights (`best.pt`, about 100 MB) are not tracked in git; ask the model 
 PYTHONPATH=src .venv/bin/python -m pytest -q tests
 ```
 
-The 17 tests cover:
+The 19 tests (16 test functions; the model-shape test runs once for each of the 4 models) cover:
 - **Losses:** zero loss up to an offset, gradient-loss value, masked pixels ignored, finite Laplace loss, multi-scale
   gradient consistency.
 - **Models:** output shapes of all models, and that the first layer matches the ImageNet RGB filters.
 - **Metrics:** perfect and inverted predictions; flat pairs skipped in direction accuracy.
 - **Data:** no train pixel within 2.56 km of validation or test; training crops never touch validation or test; fixed
   patches are centred.
-- **Calibration:** the L1 amplitude fit recovers a known scale.
+- **Calibration:** the L1 amplitude fit recovers a known scale; the uncertainty recalibration fixes a known
+  over-confidence and restores 90 % coverage.
 - **Inference:** large-area stitching is seamless.
+- **Bookkeeping:** the experiment table stays rectangular when new settings are added.
 
 The data tests need the processed data. The other tests run on synthetic tensors.
 
