@@ -263,7 +263,37 @@ GLO-30 is a *surface* model, so the label over forest is the canopy top. Results
 
 The final numbers are generated into `reports/RESULTS.md`. The full Turkish work report is `reports/RAPOR_CALISMA.md`.
 
-<!-- RESULTS -->
+All numbers are from the **held-out test tile 36SUG** (1,453 patches of 2.56 × 2.56 km). This tile was never used
+for training or model selection.
+
+| Model | Params | MAE [m] | RMSE [m] | Spearman ρ | Direction acc. | Slope err. [°] | Aspect err. [°] |
+|---|---|---|---|---|---|---|---|
+| Zero baseline (flat) | 0 | 87.38 | 105.63 | — | 0.5 (chance) | 15.74 | 93.8 |
+| Pixel MLP (15×15) | 0.30 M | 86.89 | 105.03 | 0.228 | 0.589 | 13.62 | 74.2 |
+| Simple CNN | 1.39 M | 62.90 | 76.62 | 0.626 | 0.752 | 6.80 | 46.3 |
+| **U-Net ResNet-34** | 24.6 M | **31.48** | **39.42** | **0.860** | **0.836** | **4.76** | **31.9** |
+| U-Net ResNet-34 + Laplace uncertainty | 24.6 M | 36.82 | 46.24 | 0.831 | 0.807 | 5.67 | 37.0 |
+
+**By terrain (U-Net ResNet-34):**
+- Flat: MAE 8.6 m, ρ 0.42.
+- Hilly: 17.8 m, ρ 0.80.
+- Mountainous: 37.4 m, ρ 0.93; mean patch relief there is 132 m.
+- Forest-free patches: MAE 22.7 m.
+
+**Validation versus test.** Validation MAE is 15.75 m, but test MAE is 31.48 m. The gap reflects terrain rather than
+overfitting: median patch relief is 97 m on test versus 29 m on validation, and 85 % of test patches are forested.
+
+**Uncertainty.** The raw Laplace intervals are over-confident: the 90 % interval covers 75.4 % of test pixels. One factor
+fitted on validation (×1.825) gives **94.5 %** coverage on test, and the predicted b correlates with the actual error
+(r = 0.50).
+
+**Large-area demo (30.7 km × 30.7 km, test area).** Local detail (< 2.56 km) correlates at **r = 0.94** with GLO-30.
+Relief at larger scales is not observable from a single image. If the 2.56 km trend comes from a coarse DEM and the
+detail from the model, the MAE is **23.5 m**, compared with 68.7 m for the coarse DEM alone.
+
+![Contour demo](reports/figures/fig7_izohips_demo.png)
+
+Ablations (8 epochs each, compared at an equal budget) are listed in `reports/RESULTS.md`.
 
 ## Using a trained model
 
