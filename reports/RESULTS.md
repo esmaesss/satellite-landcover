@@ -4,7 +4,8 @@
 
 | Model | Param. | MAE [m] | RMSE [m] | MAE 30 m | Spearman | Yön doğr. | Eğim hatası [°] | Bakı hatası [°] | MAE orman hariç |
 |---|---|---|---|---|---|---|---|---|---|
-| Sıfır tahmin (taban) | 0.00 M | 87.38 | 105.63 | 87.13 | — | — | 15.76 | — | 55.23 |
+| Sıfır tahmin (taban) | 0.00 M | 87.38 | 105.63 | 87.13 | — | — | 15.74 | — | 55.23 |
+| Basit CNN | 1.39 M | 62.90 | 76.62 | 62.68 | 0.626 | 0.752 | 6.80 | 46.3 | 40.52 |
 | U-Net ResNet34 | 24.55 M | 31.48 | 39.42 | 31.34 | 0.860 | 0.836 | 4.76 | 31.9 | 22.68 |
 | U-Net ResNet34 + belirsizlik | 24.55 M | 36.82 | 46.24 | 36.66 | 0.831 | 0.807 | 5.67 | 37.0 | 26.32 |
 
@@ -14,14 +15,17 @@ Yön doğruluğu: gerçek yükseklik farkı ≥ 1 m olan, 30 m ve 100 m aralıkl
 
 | Model | Arazi | n | Relief [m] | MAE [m] | Spearman | Yön doğr. | Eğim [°] |
 |---|---|---|---|---|---|---|---|
-| Sıfır tahmin | düz | 124 | 10.7 | 8.51 | — | — | 2.70 |
-| Sıfır tahmin | tepelik | 256 | 40.2 | 31.77 | — | — | 8.70 |
-| Sıfır tahmin | dağlık | 1073 | 132.2 | 109.76 | — | — | 18.96 |
-| U-Net ResNet34 | düz | 124 | 10.7 | 8.64 | 0.423 | 0.661 | 1.81 |
+| Sıfır tahmin | düz | 124 | 10.7 | 8.51 | — | — | 2.69 |
+| Sıfır tahmin | tepelik | 256 | 40.2 | 31.77 | — | — | 8.68 |
+| Sıfır tahmin | dağlık | 1073 | 132.2 | 109.76 | — | — | 18.93 |
+| Basit CNN | düz | 124 | 10.7 | 14.72 | 0.241 | 0.611 | 2.37 |
+| Basit CNN | tepelik | 256 | 40.2 | 28.21 | 0.509 | 0.713 | 4.50 |
+| Basit CNN | dağlık | 1073 | 132.2 | 76.74 | 0.698 | 0.778 | 7.87 |
+| U-Net ResNet34 | düz | 124 | 10.7 | 8.64 | 0.423 | 0.661 | 1.80 |
 | U-Net ResNet34 | tepelik | 256 | 40.2 | 17.78 | 0.804 | 0.800 | 3.55 |
 | U-Net ResNet34 | dağlık | 1073 | 132.2 | 37.39 | 0.925 | 0.865 | 5.39 |
 | U-Net ResNet34 + belirsizlik | düz | 124 | 10.7 | 8.57 | 0.375 | 0.633 | 1.84 |
-| U-Net ResNet34 + belirsizlik | tepelik | 256 | 40.2 | 19.77 | 0.768 | 0.768 | 4.03 |
+| U-Net ResNet34 + belirsizlik | tepelik | 256 | 40.2 | 19.77 | 0.768 | 0.768 | 4.02 |
 | U-Net ResNet34 + belirsizlik | dağlık | 1073 | 132.2 | 44.16 | 0.899 | 0.837 | 6.50 |
 
 ## Ablasyon ve hiperparametre deneyleri ( epoch, tek tohum)
@@ -33,8 +37,9 @@ Yön doğruluğu: gerçek yükseklik farkı ≥ 1 m olan, 30 m ve 100 m aralıkl
 
 | Model | Katsayı | Test MAE ham → kalibre [m] | Test eğim hatası ham → kalibre [°] |
 |---|---|---|---|
+| Basit CNN | ×1.241 | 62.90 → 61.87 | 6.80 → 6.48 |
 | U-Net ResNet34 | ×1.032 | 31.48 → 31.20 | 4.76 → 4.69 |
-| U-Net ResNet34 + belirsizlik | ×1.124 | 36.82 → 36.38 | 5.67 → 5.39 |
+| U-Net ResNet34 + belirsizlik | ×1.124 | 36.82 → 36.38 | 5.67 → 5.38 |
 
 ## Belirsizlik (unet_r34_unc, test)
 
