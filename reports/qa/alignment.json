@@ -1,0 +1,29 @@
+{
+  "svg_0912": {
+    "best_dy_px": -1.0,
+    "best_dx_px": 0.0,
+    "corr_at_best": 0.20888336553151096,
+    "corr_at_zero": 0.18949444606996405,
+    "n_windows": 12,
+    "sun_az": 155.6,
+    "sun_el": 54.2
+  },
+  "swg_0911": {
+    "best_dy_px": -1.0,
+    "best_dx_px": 1.0,
+    "corr_at_best": 0.05764858440869288,
+    "corr_at_zero": 0.04324307746726616,
+    "n_windows": 12,
+    "sun_az": 153.0,
+    "sun_el": 54.0
+  },
+  "swf_0911": {
+    "best_dy_px": 0.0,
+    "best_dx_px": 0.5,
+    "corr_at_best": 0.15823861851676327,
+    "corr_at_zero": 0.15663122204888327,
+    "n_windows": 12,
+    "sun_az": 152.5,
+    "sun_el": 54.8
+  }
+}
