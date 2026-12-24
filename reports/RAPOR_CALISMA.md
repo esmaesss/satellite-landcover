@@ -221,7 +221,28 @@ Test bölgesinde 30,7 km × 30,7 km (3.072 × 3.072 piksel) alan, 529 pencere, e
   Böylece MAE **23,5 m**; yalnız kaba DEM ile 68,7 m. Model ayrıntı hatasını %66 azaltıyor.
 * 7,7 km'lik yakın planda 50 m aralıklı gerçek ve tahmin izohipsleri büyük ölçüde üst üste.
 
-### 3.5 Temel modeller ve ablasyonlar
+### 3.5 Model karşılaştırması: görüş alanı belirleyici
+
+| Model | Parametre | Görüş alanı | Epoch | Test MAE | Spearman | Yön doğr. | Eğim hatası | Bakı hatası |
+|---|---|---|---|---|---|---|---|---|
+| Sıfır tahmin | 0 | — | — | 87,38 m | — | 0,5 | 15,74° | 93,8° |
+| Piksel MLP (15×15) | 0,30 M | 150 m | 10 | 86,89 m | 0,23 | 0,59 | 13,62° | 74,2° |
+| Basit CNN | 1,39 M | ~0,5 km | 10 | 62,90 m | 0,63 | 0,75 | 6,80° | 46,3° |
+| **U-Net ResNet34** | 24,6 M | tüm parça (2,56 km) | 36 (erken durdu) | **31,48 m** | **0,86** | **0,84** | **4,76°** | **31,9°** |
+
+* **MLP:** her piksele yalnız 150 m'lik komşuluktan bakar. Hedef, pikselin 2,56 km'lik parça ortalamasına göre
+  yüksekliği olduğundan bu bilgi yetersizdir. Metre hatası sıfır tahminle aynı kalır, ama yerel şekli zayıf da olsa öğrenir
+  (yön 0,59, eğim hatası 15,7° → 13,6°). Genliği çok küçüktür; doğrulamadan bulunan katsayı ×4,4 çıkar.
+* **CNN:** görüş alanı büyüyünce hata 63 m'ye düşer.
+* **U-Net:** kodlayıcı–çözücü yapısı ve atlama bağlantılarıyla parçanın tamamını görür, ImageNet ön eğitiminden de yararlanır.
+  Hata 31,5 m'ye iner.
+* **Sonuç:** bu problemde başarının ana kaynağı **geniş bağlam**. Yerel doku tek başına yetmez; model yükseltinin vadi
+  mi sırt mı olduğunu çevresindeki drenaj ağından ve gölge düzeninden çıkarır.
+* **Adillik notu:** temel modeller zaman kısıtı nedeniyle 10 epoch eğitildi, U-Net 36 epoch. Ancak MLP'nin doğrulama
+  hatası 10 epoch boyunca hiç değişmedi (42,3 → 42,2 m). CNN'inki 41,2 → 32,1 m oldu ve hâlâ yavaş iniyordu; daha uzun
+  eğitimle CNN biraz daha iyileşebilir, ama U-Net ile arasındaki 2 kat fark kapanmaz.
+
+### 3.6 Ablasyonlar
 <!-- ABLASYON -->
 
 ## 4. Gece yaşanan sorunlar (dürüstçe)
