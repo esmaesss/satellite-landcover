@@ -186,3 +186,15 @@ def test_sliding_window_stitching_recovers_global_surface():
     assert err.max() < 1e-3, err.max()
     assert info["residual_offset_rms_m"] < 1e-4
     assert np.isnan(rel[~valid]).all() and unc is None
+
+
+def test_uncertainty_factor_restores_nominal_coverage():
+    from izohips.evaluate import uncertainty_factor, calibration
+    rng = np.random.default_rng(0)
+    b_true = rng.uniform(2, 30, (8, 64, 64)).astype(np.float32)
+    t = rng.laplace(0, b_true).astype(np.float32)          # residual ~ Laplace(0, b_true)
+    pred, M = np.zeros_like(t), np.ones(t.shape, bool)
+    b_pred = b_true / 2.0                                     # over-confident model
+    k = uncertainty_factor(pred, b_pred, t, M)
+    assert abs(k - 2.0) < 0.1, k
+    assert abs(calibration(pred, b_pred * k, t, M)["coverage_90"] - 0.9) < 0.01

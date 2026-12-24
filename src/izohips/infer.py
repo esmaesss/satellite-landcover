@@ -138,7 +138,10 @@ def main(argv=None):
         info["anchored_to_glo30_mean"] = True
     write_geotiff(a.out, rel, t, desc="height [m]" if a.anchor_dem else "relative height [m]")
     if unc is not None:
-        write_geotiff(a.out.replace(".tif", "_uncertainty.tif"), unc, t, desc="Laplace scale b [m]")
+        kf = C.RUNS / a.run / "uncertainty_factor.json"          # val-fitted recalibration (evaluate.py --split val)
+        k = json.loads(kf.read_text())["k"] if kf.exists() else 1.0
+        write_geotiff(a.out.replace(".tif", "_uncertainty.tif"), unc * k, t,
+                      desc=f"Laplace scale b [m], recalibrated x{k:.3f} on validation")
     print(json.dumps(info))
 
 

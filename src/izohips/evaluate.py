@@ -64,6 +64,19 @@ def l1_scale(pred, H, M, n=2_000_000, seed=0):
     return float(r[o][np.searchsorted(cw, cw[-1] / 2)])
 
 
+def uncertainty_factor(pred, scale, H, M, q=0.9, n=3_000_000, seed=0):
+    """Post-hoc recalibration of the Laplace scale (one global factor k, b -> k*b), fitted on the validation split:
+    k = q-quantile of |r| / (b ln(1/(1-q))), so that the central q interval |r| <= k b ln(1/(1-q)) covers q of the
+    validation pixels. Training-set NLL makes b too small on unseen data; this is the regression analogue of
+    temperature scaling. Applied unchanged to the test split."""
+    r = np.abs(pred - np.nan_to_num(np.asarray(H)))[M]
+    b = np.asarray(scale, np.float32)[M]
+    if r.size > n:
+        idx = np.random.default_rng(seed).choice(r.size, n, replace=False)
+        r, b = r[idx], b[idx]
+    return float(np.quantile(r / (b * np.log(1 / (1 - q))), q))
+
+
 def calibration(pred, scale, H, M, nbins=10):
     """Laplace: E|r| = b. Bins by predicted b; also coverage of the central 90 % interval (|r| <= b ln 10)."""
     r = np.abs(pred - np.nan_to_num(H))[M]
@@ -76,8 +89,9 @@ def calibration(pred, scale, H, M, nbins=10):
         s = (b >= lo) & (b <= hi)
         rows.append({"b_mean": float(b[s].mean()), "abs_err_mean": float(r[s].mean()), "n": int(s.sum())})
     cov90 = float((r <= b * np.log(10)).mean())
+    cov50 = float((r <= b * np.log(2)).mean())
     corr = float(np.corrcoef(b, r)[0, 1])
-    return {"bins": rows, "coverage_90": cov90, "corr_b_abs_err": corr}
+    return {"bins": rows, "coverage_90": cov90, "coverage_50": cov50, "corr_b_abs_err": corr}
 
 
 def main(argv=None):
@@ -85,11 +99,19 @@ def main(argv=None):
     ap.add_argument("--run", required=True)
     ap.add_argument("--split", default="test", choices=["val", "test"])
     ap.add_argument("--figures", action="store_true")
+    ap.add_argument("--reuse", action="store_true", help="recompute metrics from saved pred.npy/scale.npy (no GPU)")
     a = ap.parse_args(argv)
     stats = load_stats()
     sh = stats["sigma_h"]
-    model, args, ck = load_run(a.run)
-    pred, scale = predict_patches(model, args, a.split, sh)
+    out = C.RUNS / a.run / f"eval_{a.split}"
+    if a.reuse and (out / "pred.npy").exists():
+        ck = torch.load(C.RUNS / a.run / "best.pt", map_location="cpu", weights_only=False)
+        args = ck["args"]
+        pred = np.load(out / "pred.npy")
+        scale = np.load(out / "scale.npy").astype(np.float32) if (out / "scale.npy").exists() else None
+    else:
+        model, args, ck = load_run(a.run)
+        pred, scale = predict_patches(model, args, a.split, sh)
     d = C.PATCHES / a.split
     H = np.load(d / "hedef.npy", mmap_mode="r")
     M = np.load(d / "maske.npy", mmap_mode="r").astype(bool)
@@ -111,7 +133,6 @@ def main(argv=None):
             acc = wc_err.setdefault(int(k), [0.0, 0])
             acc[0] += float(e[s].sum()); acc[1] += int(s.sum())
     df = pd.DataFrame(rows)
-    out = C.RUNS / a.run / f"eval_{a.split}"
     out.mkdir(parents=True, exist_ok=True)
     df.to_csv(out / "per_patch.csv", index=False)
     num = [c for c in df.columns if c not in ("terrain", "scene")]
@@ -143,6 +164,13 @@ def main(argv=None):
     if scale is not None:
         res["uncertainty"] = calibration(pred, scale, np.asarray(H), np.asarray(M))
         np.save(out / "scale.npy", scale.astype(np.float16))
+        if a.split == "val":                       # fit the recalibration factor on val only
+            k = uncertainty_factor(pred, scale, np.asarray(H), np.asarray(M))
+            (C.RUNS / a.run / "uncertainty_factor.json").write_text(json.dumps({"k": k, "fitted_on": "val", "q": 0.9}))
+        kf = C.RUNS / a.run / "uncertainty_factor.json"
+        if kf.exists():
+            k = json.loads(kf.read_text())["k"]
+            res["uncertainty_recalibrated"] = {"k_from_val": k, **calibration(pred, scale * k, np.asarray(H), np.asarray(M))}
     np.save(out / "pred.npy", pred.astype(np.float32))
     (out / "metrics.json").write_text(json.dumps(res, indent=2, ensure_ascii=False))
     o = res["overall"]
@@ -156,6 +184,9 @@ def main(argv=None):
               f"slope {c['overall']['slope_mae']:.2f}°")
     if "uncertainty" in res:
         print("   uncertainty: coverage90 %.3f  corr(b,|e|) %.3f" % (res["uncertainty"]["coverage_90"], res["uncertainty"]["corr_b_abs_err"]))
+    if "uncertainty_recalibrated" in res:
+        u = res["uncertainty_recalibrated"]
+        print("   recalibrated (k=%.3f from val): coverage90 %.3f  coverage50 %.3f" % (u["k_from_val"], u["coverage_90"], u["coverage_50"]))
     return res
 
 
