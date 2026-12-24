@@ -1,0 +1,22 @@
+# Environments
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Data (17 GB, reproducible with the pipeline; see README "Data")
+data/
+
+# Training artefacts: weights and raw predictions are large; configs, histories and metrics are tracked
+runs/**/*.pt
+runs/**/*.tmp
+runs/**/*.npy
+runs/_*/
+outputs/
+logs/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
